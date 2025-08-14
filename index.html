@@ -265,66 +265,77 @@ And honestly? I’m okay with filling my phone storage forever if it means keepi
     if (e.target === popup) closePopup();
   });
 
-  document.querySelectorAll('.scratch-card').forEach(card => {
-    const canvas = card.querySelector('.scratch-canvas');
-    const ctx = canvas.getContext('2d');
-    const video = card.querySelector('.scratch-video');
-    let isDrawing = false;
-    let videoPlayed = false;
-    let totalScratched = 0;
-    let totalArea = 0;
+ document.querySelectorAll('.scratch-card').forEach(card => {
+  const canvas = card.querySelector('.scratch-canvas');
+  const ctx = canvas.getContext('2d');
+  const video = card.querySelector('.scratch-video');
 
-    // Wait until video metadata is loaded to size canvas
-    video.addEventListener('loadedmetadata', () => {
-      resizeCanvas();
-    });
+  let isDrawing = false;
+  let videoPlayed = false;
+  let scratchCount = 0;
+  let totalArea = 0;
 
-    function resizeCanvas() {
-      canvas.width = video.offsetWidth;
-      canvas.height = video.offsetHeight;
-      ctx.fillStyle = '#cccccc'; // Scratch cover color
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      totalArea = canvas.width * canvas.height;
-    }
-    window.addEventListener('resize', resizeCanvas);
+  video.setAttribute('playsinline', '');
+  video.muted = true; // Start muted for iOS autoplay
+  video.loop = true;
+  video.play().catch(() => {});
 
-    function scratch(e) {
-      if (!isDrawing) return;
+  video.addEventListener('loadedmetadata', resizeCanvas);
+  window.addEventListener('resize', resizeCanvas);
 
-      const rect = canvas.getBoundingClientRect();
-      const x = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
-      const y = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top;
+  function resizeCanvas() {
+    canvas.width = video.offsetWidth;
+    canvas.height = video.offsetHeight;
+    ctx.fillStyle = '#cccccc';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    totalArea = canvas.width * canvas.height;
+  }
 
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.beginPath();
-      ctx.arc(x, y, 25, 0, Math.PI * 2);
-      ctx.fill();
+  function scratch(e) {
+    if (!isDrawing) return;
 
-      // Count scratched area
-      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const rect = canvas.getBoundingClientRect();
+    const x = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+    const y = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top;
+
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.beginPath();
+    ctx.arc(x, y, 18, 0, Math.PI * 2);
+    ctx.fill();
+
+    scratchCount++;
+    if (scratchCount % 8 === 0 && !videoPlayed) {
+      let imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       let transparentPixels = 0;
+
       for (let i = 3; i < imgData.data.length; i += 4) {
         if (imgData.data[i] === 0) transparentPixels++;
       }
-      let percent = (transparentPixels / (canvas.width * canvas.height)) * 100;
 
-      if (percent > 50 && !videoPlayed) {
-        video.muted = false; // Enable audio
-        video.play().catch(err => console.log("Play blocked:", err));
-        videoPlayed = true;
-        // Fade out scratch layer
-        canvas.style.transition = 'opacity 0.8s ease';
-        canvas.style.opacity = 0;
-      }
+      let percent = (transparentPixels / totalArea) * 100;
+      if (percent > 50) revealVideo();
     }
+  }
 
-    canvas.addEventListener('mousedown', () => isDrawing = true);
-    canvas.addEventListener('mouseup', () => isDrawing = false);
-    canvas.addEventListener('mousemove', scratch);
-    canvas.addEventListener('touchstart', () => isDrawing = true);
-    canvas.addEventListener('touchend', () => isDrawing = false);
-    canvas.addEventListener('touchmove', scratch);
-  });
+  function revealVideo() {
+    video.muted = false; // Unmute for sound
+    video.play().catch(() => {});
+    videoPlayed = true;
+    canvas.style.transition = 'opacity 0.8s ease';
+    canvas.style.opacity = 0;
+  }
+
+  // Mouse events
+  canvas.addEventListener('mousedown', () => isDrawing = true);
+  canvas.addEventListener('mouseup', () => isDrawing = false);
+  canvas.addEventListener('mousemove', scratch);
+
+  // Touch events
+  canvas.addEventListener('touchstart', () => isDrawing = true, { passive: true });
+  canvas.addEventListener('touchend', () => isDrawing = false);
+  canvas.addEventListener('touchmove', scratch, { passive: true });
+});
+
 </script>
 
 </body>
